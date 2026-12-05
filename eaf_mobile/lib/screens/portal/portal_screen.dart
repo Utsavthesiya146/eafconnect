@@ -71,6 +71,9 @@ class _PortalScreenState extends State<PortalScreen> {
                 _loadingProgress = progress / 100.0;
               });
             }
+            if (progress >= 25) {
+              _cleanLoginPage();
+            }
           },
           onPageStarted: (String url) {
             if (mounted) {
@@ -80,7 +83,8 @@ class _PortalScreenState extends State<PortalScreen> {
               });
             }
           },
-          onPageFinished: (String url) {
+          onPageFinished: (String url) async {
+            await _cleanLoginPage();
             if (mounted) {
               setState(() {
                 _isLoading = false;
@@ -122,6 +126,63 @@ class _PortalScreenState extends State<PortalScreen> {
 
     _controller = controller;
   }
+
+  /// Removes unnecessary web-only sections (1-Click Demo, Apply for Seat,
+  /// and Network Snapshot / Admin showcase) on the member login page inside
+  /// the mobile app so users see a clean, focused sign-in form.
+  Future<void> _cleanLoginPage() async {
+    try {
+      await _controller.runJavaScript(_loginCleanupScript);
+    } catch (_) {}
+  }
+
+  static const String _loginCleanupScript = r'''
+    (function() {
+      try {
+        var form = document.querySelector('form[action*="loginCheck"]');
+        if (!form) return;
+
+        if (!document.getElementById('eaf-mobile-login-cleanup')) {
+          var style = document.createElement('style');
+          style.id = 'eaf-mobile-login-cleanup';
+          style.textContent = [
+            'a[href*="/preview"], div.border-top.border-light, div.col-lg-6.text-white { display: none !important; }',
+            'form[action*="loginCheck"] button[type="submit"] { margin-bottom: 0 !important; }'
+          ].join('\n');
+          (document.head || document.documentElement).appendChild(style);
+        }
+
+        var demoBtn = form.querySelector('a[href*="/preview"]');
+        if (demoBtn) demoBtn.remove();
+
+        var submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.style.marginBottom = '0';
+
+        document.querySelectorAll('a[href*="#benefits"]').forEach(function(el) {
+          var box = el.closest('div.border-top') || el.closest('div');
+          if (box) box.remove();
+        });
+
+        document.querySelectorAll('.col-lg-6').forEach(function(col) {
+          if (
+            col.textContent.indexOf('NETWORK SNAPSHOT') !== -1 ||
+            col.querySelector('a[href*="/admin"]')
+          ) {
+            col.remove();
+          } else {
+            col.classList.remove('col-lg-6');
+            col.classList.add('col-12');
+          }
+        });
+
+        var cardWrapper = document.querySelector('.col-xl-10.col-lg-11');
+        if (cardWrapper) {
+          cardWrapper.style.maxWidth = '480px';
+          cardWrapper.style.margin = '0 auto';
+        }
+      } catch (e) {}
+    })();
+  ''';
 
   Future<void> _handlePopScope(bool didPop, dynamic result) async {
     if (didPop) return;
